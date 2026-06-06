@@ -20,8 +20,6 @@
 \begin{document}
 \maketitle
 \section{Exploratory Data Analysis}
-The \texttt{us-drought-meteorological-data} dataset\cite{minixhofer_drought_dataset}.
-
 \subsection{Data Overview and Dimensions} 
 The \texttt{us-drought-meteorological-data} repository\cite{minixhofer_drought_dataset} integrates two primary datasets: a static soil characteristics dataset and a meteorological time-series dataset comprising 18 indicators observed over 90-day periods. 
 
@@ -35,6 +33,35 @@ The \texttt{us-drought-meteorological-data} repository\cite{minixhofer_drought_d
 
 The two datasets are linked via the unique federal identifier, \texttt{fips}, enabling a comprehensive spatial-temporal regression setup.
 
+\subsection{Drought Distribution and Functional Covariates}
+
+
+Figure \ref{fig:eda_combined}(a) illustrates the frequency distribution of the US Drought Monitor categories (ranging from 'None' to 'D4'). This distribution informs the categorical nature of our target response and highlights potential class imbalances for the predictive modeling phase.
+
+To prepare for Functional Data Analysis (FDA), discrete daily observations must be transformed into continuous curves. Figure \ref{fig:eda_combined}(b) shows the 90-day trajectories of maximum temperature (\texttt{T2M\_MAX}). To filter out short-term stochastic noise and extract macroscopic climate trends, we applied Locally Estimated Scatterplot Smoothing (LOESS). These smoothed trajectories represent the continuous functional covariates, $X(t)$, required for our scalar-on-function regression framework.
+
+\begin{figure}[htbp]
+    \centering
+    
+    % --- 圖 (a)：乾旱分佈圖 ---
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=0.45\textwidth]{plot/Drought_Categories_Distribution.png}
+        \caption{Distribution of US Drought Categories}
+        \label{fig:eda_drought}
+    \end{subfigure}
+    \hfill
+    % --- 圖 (b)：氣溫函數軌跡圖 ---
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=0.45\textwidth]{plot/Temperature_Trajectories.png}
+        \caption{Smoothed Temperature Trajectories}
+        \label{fig:eda_temp}
+    \end{subfigure}
+    
+    \caption{(a) Frequency distribution of the US Drought Score. (b) Transformation of discrete daily \texttt{T2M\_MAX} observations into continuous functional curves using LOESS.}
+    \label{fig:eda_combined}
+\end{figure}
 \section{Functional Model Design}
 \section{Investigation and Model Interpretation}
 \section{Summary}
