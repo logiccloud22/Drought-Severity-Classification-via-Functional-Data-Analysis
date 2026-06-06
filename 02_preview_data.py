@@ -18,4 +18,4 @@ if __name__ == "__main__":
     print(data.head())
     print(data.info())
     print(data.describe())
-    
+    print(data['score'].value_counts())
