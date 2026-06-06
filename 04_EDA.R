@@ -15,7 +15,7 @@ p1 <- ggplot(score_data, aes(x = drought_category, fill = drought_category)) +
   theme(legend.position = "none")
 
 ggsave(
-  filename = "plot/Drought_Categories_Distribution.png", 
+  filename = "report/plot/Drought_Categories_Distribution.png", 
   plot = p1, 
   width = 8,
   height = 6,
@@ -39,7 +39,7 @@ p2 <- ggplot(func_data, aes(x = date, y = T2M_MAX, group = fips, color = fips)) 
   theme_bw()
 
 ggsave(
-  filename = "plot/Temperature_Trajectories.png", 
+  filename = "report/plot/Temperature_Trajectories.png", 
   plot = p2,
   width = 10,
   height = 6,
