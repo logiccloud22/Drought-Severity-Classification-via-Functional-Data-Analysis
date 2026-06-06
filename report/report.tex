@@ -9,7 +9,7 @@
 \usepackage{setspace}
 \usepackage{graphicx}
 \usepackage{subcaption}
-\usepackage[style=authoryear]{biblatex}
+\usepackage[style=ieee]{biblatex}
 \addbibresource{ref.bib}
 \singlespacing
 
@@ -20,6 +20,20 @@
 \begin{document}
 \maketitle
 \section{Exploratory Data Analysis}
+The \texttt{us-drought-meteorological-data} dataset\cite{minixhofer_drought_dataset}.
+
+\subsection{Data Overview and Dimensions} 
+The \texttt{us-drought-meteorological-data} repository\cite{minixhofer_drought_dataset} integrates two primary datasets: a static soil characteristics dataset and a meteorological time-series dataset comprising 18 indicators observed over 90-day periods. 
+
+\begin{itemize}
+    \item \textbf{Soil Profile Dataset}: 
+    This dataset contains geospatial and soil quality indicators for \textbf{3,109} unique counties across the United States. It comprises \textbf{32} columns, capturing location coordinates, topography, land cover types, and inherent soil constraints. Details of the variables are provided in Table \ref{tab:soil_data}.
+    
+    \item \textbf{Meteorological Time Series Dataset}: 
+    A multi-dimensional dataset of daily weather records. The data is partitioned into training (47\%), validation (10\%), and test (43\%) sets. It contains millions of observations spanning all locations over 90-day windows, featuring \textbf{21} variables. These include the crucial target metric, \texttt{score} (US Drought Monitor index), alongside the 18 meteorological indicators. Table \ref{tab:met_data} provides a comprehensive description of these variables.
+\end{itemize}
+
+The two datasets are linked via the unique federal identifier, \texttt{fips}, enabling a comprehensive spatial-temporal regression setup.
 
 \section{Functional Model Design}
 \section{Investigation and Model Interpretation}
@@ -28,4 +42,59 @@
 \printbibliography
 
 \section{Appendix}
+
+\begin{table}[htbp]
+\centering
+\caption{Variable Descriptions for the Soil Characteristics Dataset (\texttt{soil\_data.csv})}
+\label{tab:soil_data}
+\small
+\begin{tabular}{lll}
+\hline
+\textbf{Variable Name} & \textbf{Data Type} & \textbf{Description / Meaning} \\ \hline
+\texttt{fips} & \texttt{int64} & Federal Information Processing Standards (County Code) \\
+\texttt{lat} & \texttt{float64} & Centroid Latitude of the county \\
+\texttt{lon} & \texttt{float64} & Centroid Longitude of the county \\
+\texttt{elevation} & \texttt{int64} & Mean elevation above sea level (meters) \\
+\texttt{slope1} $\sim$ \texttt{slope8} & \texttt{float64} & Ratios of land area falling into specific slope gradients \\
+\texttt{aspectN} / \texttt{E} / \texttt{S} / \texttt{W} & \texttt{float64} & Ratios of land area facing North, East, South, and West \\
+\texttt{aspectUnknown} & \texttt{float64} & Ratio of land area with flat topography or unknown aspect \\
+\texttt{WAT\_LAND} & \texttt{float64} & Proportion of water body area \\
+\texttt{NVG\_LAND} & \texttt{float64} & Proportion of non-vegetated / bare land area \\
+\texttt{URB\_LAND} & \texttt{float64} & Proportion of urbanized / developed land area \\
+\texttt{GRS\_LAND} & \texttt{float64} & Proportion of grassland area \\
+\texttt{FOR\_LAND} & \texttt{float64} & Proportion of forest cover area \\
+\texttt{CULTRF\_LAND} & \texttt{float64} & Proportion of cultivated rainfed (non-irrigated) agricultural land \\
+\texttt{CULTIR\_LAND} & \texttt{float64} & Proportion of cultivated irrigated agricultural land \\
+\texttt{CULT\_LAND} & \texttt{float64} & Total cultivated land area (\texttt{CULTRF\_LAND} + \texttt{CULTIR\_LAND}) \\
+\texttt{SQ1} $\sim$ \texttt{SQ7} & \texttt{int64} & Soil Quality Indices (Scale 1--7; higher indicates severe limitation) \\
+\hline
+\end{tabular}
+\end{table}
+
+
+\begin{table}[htbp]
+\centering
+\caption{Variable Descriptions for the Meteorological Series (\texttt{train\_timeseries.csv})}
+\label{tab:met_data}
+\small
+\begin{tabular}{lll}
+\hline
+\textbf{Variable Name} & \textbf{Data Type} & \textbf{Description / Physical Meaning} \\ \hline
+\texttt{fips} & \texttt{int64} & County identification FIPS code \\
+\texttt{date} & \texttt{object} & Observation timestamp (Daily frequency) \\
+\texttt{PRECTOT} & \texttt{float64} & Total precipitation amount (mm/day) \\
+\texttt{PS} & \texttt{float64} & Surface atmospheric pressure (kPa) \\
+\texttt{QV2M} & \texttt{float64} & Specific humidity at 2 meters above ground (g/kg) \\
+\texttt{T2M} & \texttt{float64} & Average air temperature at 2 meters ($^{\circ}$C) \\
+\texttt{T2M\_MAX} / \texttt{MIN} & \texttt{float64} & Maximum and minimum daily temperature at 2 meters ($^{\circ}$C) \\
+\texttt{T2M\_RANGE} & \texttt{float64} & Diurnal temperature range (\texttt{T2M\_MAX} $-$ \texttt{T2M\_MIN}) \\
+\texttt{T2MDEW} / \texttt{T2MWET} & \texttt{float64} & Dew point and wet bulb temperature at 2 meters ($^{\circ}$C) \\
+\texttt{TS} & \texttt{float64} & Earth skin/surface temperature ($^{\circ}$C) \\
+\texttt{WS10M} 系列 & \texttt{float64} & Wind speed metrics at 10 meters (Mean, Max, Min, Range) \\
+\texttt{WS50M} 系列 & \texttt{float64} & Wind speed metrics at 50 meters (Mean, Max, Min, Range) \\
+\texttt{score} & \texttt{float64} & US Drought Monitor Index (0--5 continuous; target variable) \\
+\hline
+\end{tabular}
+\end{table}
+
 \end{document}
