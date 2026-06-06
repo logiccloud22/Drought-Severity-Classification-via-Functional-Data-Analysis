@@ -7,3 +7,7 @@
 *.fls
 *.synctex.gz
 *.xdv
+*.run.xml
+*.bbl
+*.blg
+*.bcf
