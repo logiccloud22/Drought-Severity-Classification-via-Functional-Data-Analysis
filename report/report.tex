@@ -13,7 +13,7 @@
 \addbibresource{ref.bib}
 \singlespacing
 
-\title{C?}
+\title{Predicting Drought Severity: A Scalar-on-Function Regression Approach Integrating Soil Features and Meteorological Trajectories}
 \author{R14250006 Lo,Chih-Yun June 2026}
 \date{}
 
@@ -63,8 +63,106 @@ To prepare for Functional Data Analysis (FDA), discrete daily observations must 
     \label{fig:eda_combined}
 \end{figure}
 \section{Functional Model Design}
+\subsection{Variable Selection}
+Drought is fundamentally a consequence of prolonged water balance deficits. Therefore, modeling drought severity requires capturing both the "demand" (evaporative pull driven by heat and wind) and the "supply" (moisture via precipitation). Based on this physical mechanism, we selected three 90-day meteorological trajectories as our primary functional covariates: Maximum Temperature (\texttt{T2M\_MAX}), Wind Speed at 50 meters (\texttt{WS50M}), and Total Precipitation (\texttt{PRECTOT}). 
+
+To account for baseline geographical and inherent geological vulnerabilities, we incorporated a static scalar variable. We performed Principal Component Analysis (PCA) on the soil quality indices (\texttt{SQ1} to \texttt{SQ7}) and extracted the first principal component (\texttt{SQ\_pca}) to represent the overarching soil limitation severity. 
+
+The target variable, continuous drought \texttt{score}, was binned into the six official US Drought Monitor (USDM) categories: None, D0 (Abnormally Dry), D1 (Moderate), D2 (Severe), D3 (Extreme), and D4 (Exceptional). Consequently, the modeling task was formulated as a multi-class scalar-on-function classification problem.
+
+\subsection{Model Specification}
+To accommodate the continuous nature of the meteorological time series, the 90-day discrete observations were first transformed into functional data objects using a B-Spline basis expansion with 15 basis functions. To evaluate the predictive capabilities of different Functional Data Analysis (FDA) paradigms, we implemented three distinct methodologies:
+
+\begin{enumerate}
+    \item \textbf{Filtering-based Approach via FPCA}: 
+    This unsupervised dimension reduction technique extracts the primary modes of variation within the meteorological curves irrespective of the drought labels. We retained the top 5 functional principal components (FPCs) and fed their corresponding scores into a multinomial logistic regression classifier.
+    
+    \item \textbf{Generalized Functional Linear Model (GFLM)}: 
+    This approach directly estimates a weight function, $\beta(t)$, for each meteorological variable across the entire 90-day domain. We applied an $L_2$ (Ridge) penalty to the basis coefficients to control the roughness of the estimated $\beta(t)$ curves, enabling the model to learn global, class-specific functional relationships.
+    
+    \item \textbf{Sufficient Dimension Reduction (SDR) via Functional Sliced Inverse Regression (FSIR)}: 
+    As a supervised dimension reduction method, FSIR slices the functional predictors based on the 6 USDM classes. It seeks to find the Effective Dimension Reduction (EDR) subspace that best separates the conditional distributions of the weather trajectories given the drought severity.
+\end{enumerate}
+
+Given the highly skewed natural distribution of drought events (where "None" represents the vast majority of observations), a \texttt{class\_weight='balanced'} parameter was strictly applied across all linear classifiers. This prevented the models from collapsing into a majority-class prediction strategy and forced the classifiers to learn the rare, extreme features of D3 and D4 events.
+
+
+\subsection{Final Model Formulation: GFLM}
+Based on the preliminary evaluations, the Generalized Functional Linear Model (GFLM) was selected as our definitive predictive framework. This decision was driven by its superior balance of performance metrics (yielding the most robust combination of testing accuracy and Macro F1-score among the three methods) and its exceptional capacity for physical interpretability.
+
+For a given county $i$, let $Z_i$ represent the static scalar predictor (\texttt{SQ\_pca}), and $X_{i}^{(k)}(t)$ for $k \in \{1, 2, 3\}$ represent the three functional predictors (\texttt{T2M\_MAX}, \texttt{WS50M}, \texttt{PRECTOT}) evaluated over the time domain $\mathcal{T} = [1, 90]$. The GFLM models the log-odds (linear predictor $\eta_{ic}$) for each drought class $c \in \{0, \dots, 5\}$ as follows:
+
+\begin{equation}
+    \eta_{ic} = \alpha_c + \gamma_c Z_i + \sum_{k=1}^{3} \int_{\mathcal{T}} \beta_{kc}(t) X_{i}^{(k)}(t) dt
+    \label{eq:gflm_theoretical}
+\end{equation}
+
+where $\alpha_c$ is the class-specific intercept, $\gamma_c$ is the scalar coefficient, and $\beta_{kc}(t)$ is the class-specific weight function for the $k$-th meteorological variable. 
+
+To estimate these infinite-dimensional weight functions computationally, we project them onto a cubic B-spline basis system with $M=15$ basis functions, denoted as $\mathbf{B}(t) = [B_1(t), \dots, B_{15}(t)]^T$. The empirical weight function is approximated by $\hat{\beta}_{kc}(t) = \sum_{j=1}^{15} \hat{w}_{kcj} B_j(t)$. Substituting this into Equation \ref{eq:gflm_theoretical} yields the final estimated functional equation:
+
+\begin{equation}
+    \hat{\eta}_{ic} = \hat{\alpha}_c + \hat{\gamma}_c Z_i + \sum_{k=1}^{3} \sum_{j=1}^{15} \hat{w}_{kcj} \int_{\mathcal{T}} B_j(t) X_{i}^{(k)}(t) dt
+    \label{eq:gflm_empirical}
+\end{equation}
+
+Here, $\hat{w}_{kcj}$ represent the discrete basis coefficients extracted directly from our trained multinomial logistic regression model (\texttt{model\_gflm.coef\_}). The final drought class probabilities are then computed using the softmax link function:
+
+\begin{equation}
+    P(Y_i = c | Z_i, \mathbf{X}_i) = \frac{\exp(\hat{\eta}_{ic})}{\sum_{l=0}^{5} \exp(\hat{\eta}_{il})}
+    \label{eq:softmax}
+\end{equation}
+
+
 \section{Investigation and Model Interpretation}
+\subsection{Evaluation Metrics and Bottlenecks}
+The inclusion of the precipitation trajectory (\texttt{PRECTOT}) substantially enhanced model performance, elevating the testing accuracy to approximately 55\% across the GFLM and FPCA models. While an accuracy of 55\% is highly significant for a 6-class problem under balanced penalization, the Macro F1-score hovered around 0.25. 
+
+This metric discrepancy highlights a fundamental limitation of nominal multi-class classifiers. The standard cross-entropy loss treats all misclassifications equally. However, drought severity is an ordinal continuum. If a true "D3 (Extreme)" event is predicted as "D2 (Severe)", the model has successfully captured the macro-climate trend, yet the Macro F1 metric penalizes it as a complete failure. Furthermore, the extreme scarcity of D3 and D4 occurrences inherently destabilizes their individual F1 components, dragging down the unweighted macro average. This phenomenon is visually evident in the heatmaps of Figure \ref{fig:confusion_matrices}. Despite these inherent metric bottlenecks, GFLM was chosen as the optimal model because it maintained the highest baseline accuracy while providing the explicit weight functions ($\hat{\beta}_{kc}(t)$) necessary for deep climatological interpretation.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{plot/confusion_matrix.png}
+    \caption{Confusion matrices for the FPCA, GFLM, and FSIR models on the test set. The heatmaps illustrate the models' tendency to misclassify extreme drought events into adjacent, less severe categories, which heavily penalizes the Macro F1-score despite capturing the overarching climate trends.}
+    \label{fig:confusion_matrices}
+\end{figure}
+\subsection{Model Introspection and Physical Insights}
+
+Visualizing the internal parameters of the FDA models provides profound insights into climate dynamics. Figure \ref{fig:model_insights}(a) displays the top 3 eigenfunctions extracted via FPCA. The first principal component (PC 1) clearly captures a persistent mean shift in temperature, whereas PC 2 captures the warming or cooling trend over the 90-day window.
+
+More importantly, the GFLM weight functions in Figure \ref{fig:model_insights}(b) reveal the temporal sensitivity of extreme droughts. The $\beta(t)$ curve for the D4 category heavily weights the most recent 30 days (days 60-90). This mathematically confirms the meteorological intuition: while a mild dry spell can build over months, the escalation into a D4 exceptional drought is often triggered by an acute, severe heatwave immediately preceding the observation date.
+
+Finally, the FSIR projection directions demonstrate the model's ability to capture multivariate interactions. The first EDR direction effectively contrasts the temperature and precipitation curves, extracting a "Hot and Dry" composite index that serves as the most discriminative feature for separating USDM classes.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{plot/FPCA.png}
+        \caption{FPCA: Top Eigenfunctions}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{plot/GFLM.png}
+        \caption{GFLM: $\beta(t)$ Weights}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.32\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{plot/SDR.png}
+        \caption{SDR: 1st EDR Direction}
+    \end{subfigure}
+    \caption{Introspection of the FDA models revealing the temporal dependencies and primary modes of variation driving drought severity.}
+    \label{fig:model_insights}
+\end{figure}
+
 \section{Summary}
+This study demonstrates the efficacy of Functional Data Analysis in capturing the complex, temporal dynamics of meteorological phenomena. By treating 90-day weather records as continuous trajectories, we successfully avoided the information loss typical of simple scalar aggregation (e.g., using only 90-day means). 
+
+The integration of static soil vulnerabilities with dynamic weather curves (precipitation, maximum temperature, and wind speed) provided a robust scalar-on-function framework. While GFLM and FSIR successfully extracted interpretable, physical climate signals, the predictive ceiling was constrained by the linear nature of the final logistic regression classifiers and the ordinal nature of the USDM scale. Future research should transition the final classification layer to non-linear ensemble methods, such as Random Forests, or employ Ordinal Regression architectures to better navigate the highly overlapped and sequential boundaries of extreme drought events.
+
+
 \section{Reference}
 \printbibliography
 
