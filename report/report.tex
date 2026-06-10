@@ -4,6 +4,7 @@
 \geometry{a4paper, margin=1in}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{amssymb}
 \usepackage{amsmath}
 \usepackage{hyperref}
 \usepackage{setspace}
@@ -13,7 +14,7 @@
 \addbibresource{ref.bib}
 \singlespacing
 
-\title{Predicting Drought Severity: A Scalar-on-Function Regression Approach Integrating Soil Features and Meteorological Trajectories}
+\title{Predicting Drought Severity: A Functional Data Analysis Approach Integrating Soil Features and Meteorological Trajectories}
 \author{R14250006 Lo,Chih-Yun June 2026}
 \date{}
 
@@ -21,14 +22,14 @@
 \maketitle
 \section{Exploratory Data Analysis}
 \subsection{Data Overview and Dimensions} 
-The \texttt{us-drought-meteorological-data} repository\cite{minixhofer_drought_dataset} integrates two primary datasets: a static soil characteristics dataset and a meteorological time-series dataset comprising 18 indicators observed over 90-day periods. 
+The \texttt{us-drought-meteorological-data} repository\cite{minixhofer_drought_dataset} integrates two primary datasets: a static soil characteristics dataset and a meteorological time-series dataset comprising 18 indicators observed during 2000-2020. 
 
 \begin{itemize}
     \item \textbf{Soil Profile Dataset}: 
-    This dataset contains geospatial and soil quality indicators for \textbf{3,109} unique counties across the United States. It comprises \textbf{32} columns, capturing location coordinates, topography, land cover types, and inherent soil constraints. Details of the variables are provided in Table \ref{tab:soil_data}.
+    This dataset contains geospatial and soil quality indicators for \textbf{3,109} unique counties across the United States. It comprises \textbf{32} columns, capturing location coordinates, topography, land cover types, and inherent soil constraints. Details of the variables are provided in appendix Table \ref{tab:soil_data}.
     
     \item \textbf{Meteorological Time Series Dataset}: 
-    A multi-dimensional dataset of daily weather records. The data is partitioned into training (47\%), validation (10\%), and test (43\%) sets. It contains millions of observations spanning all locations over 90-day windows, featuring \textbf{21} variables. These include the crucial target metric, \texttt{score} (US Drought Monitor index), alongside the 18 meteorological indicators. Table \ref{tab:met_data} provides a comprehensive description of these variables.
+    A multi-dimensional dataset of daily weather records. The data is partitioned into training (47\%), validation (10\%), and test (43\%) sets by year. It contains millions of observations, featuring \textbf{21} variables. These include the crucial target metric, \texttt{score} (US Drought Monitor index), alongside the 18 meteorological indicators. Table \ref{tab:met_data} in appendix provides a comprehensive description of these variables.
 \end{itemize}
 
 The two datasets are linked via the unique federal identifier, \texttt{fips}, enabling a comprehensive spatial-temporal regression setup.
@@ -38,7 +39,7 @@ The two datasets are linked via the unique federal identifier, \texttt{fips}, en
 
 Figure \ref{fig:eda_combined}(a) illustrates the frequency distribution of the US Drought Monitor categories (ranging from 'None' to 'D4'). This distribution informs the categorical nature of our target response and highlights potential class imbalances for the predictive modeling phase.
 
-To prepare for Functional Data Analysis (FDA), discrete daily observations must be transformed into continuous curves. Figure \ref{fig:eda_combined}(b) shows the 90-day trajectories of maximum temperature (\texttt{T2M\_MAX}). To filter out short-term stochastic noise and extract macroscopic climate trends, we applied Locally Estimated Scatterplot Smoothing (LOESS). These smoothed trajectories represent the continuous functional covariates, $X(t)$, required for our scalar-on-function regression framework.
+To prepare for Functional Data Analysis (FDA), discrete daily observations must be transformed into continuous curves. Figure \ref{fig:eda_combined}(b) shows the 90-day trajectories of maximum temperature (\texttt{T2M\_MAX}). To filter out short-term stochastic noise and extract macroscopic climate trends, we applied Locally Estimated Scatterplot Smoothing (LOESS) for visualization. These smoothed trajectories represent the continuous functional covariates, $X(t)$, required for our functional data analysis framework.
 
 \begin{figure}[htbp]
     \centering
@@ -63,63 +64,73 @@ To prepare for Functional Data Analysis (FDA), discrete daily observations must 
     \label{fig:eda_combined}
 \end{figure}
 \section{Functional Model Design}
+All data processing, functional transformations, and predictive modeling were conducted primarily using the Python programming language, supplemented by R for specific statistical visualizations. Data manipulation and numerical computations were performed using \texttt{pandas} \cite{mckinney2010data} and \texttt{NumPy} \cite{harris2020array}. The functional data basis expansions, unsupervised functional principal component analysis (FPCA), and functional data representations were implemented via the \texttt{scikit-fda} library \cite{ramos-carreno++_2024_scikit-fda}. Machine learning classifiers, including the multinomial logistic regression, and performance evaluation metrics were computed using \texttt{scikit-learn} \cite{scikit-learn}. Finally, data visualizations and model introspection plots were generated utilizing \texttt{Matplotlib} \cite{hunter2007matplotlib} and \texttt{seaborn} \cite{waskom2021seaborn}, alongside the R package \texttt{ggplot2} \cite{wickham2016ggplot2}.
 \subsection{Variable Selection}
-Drought is fundamentally a consequence of prolonged water balance deficits. Therefore, modeling drought severity requires capturing both the "demand" (evaporative pull driven by heat and wind) and the "supply" (moisture via precipitation). Based on this physical mechanism, we selected three 90-day meteorological trajectories as our primary functional covariates: Maximum Temperature (\texttt{T2M\_MAX}), Wind Speed at 50 meters (\texttt{WS50M}), and Total Precipitation (\texttt{PRECTOT}). 
+To empirically validate our physical intuition and eliminate highly collinear variables, we conducted correlation diagnostics and LASSO regularization (detailed in Appendix \ref{appendix:feature_selection}). To account for baseline geological vulnerabilities, we performed Principal Component Analysis on the soil indices (\texttt{SQ1}--\texttt{SQ7}) to extract a single scalar baseline, \texttt{SQ\_pca}.
 
-To account for baseline geographical and inherent geological vulnerabilities, we incorporated a static scalar variable. We performed Principal Component Analysis (PCA) on the soil quality indices (\texttt{SQ1} to \texttt{SQ7}) and extracted the first principal component (\texttt{SQ\_pca}) to represent the overarching soil limitation severity. 
-
-The target variable, continuous drought \texttt{score}, was binned into the six official US Drought Monitor (USDM) categories: None, D0 (Abnormally Dry), D1 (Moderate), D2 (Severe), D3 (Extreme), and D4 (Exceptional). Consequently, the modeling task was formulated as a multi-class scalar-on-function classification problem.
+Consequently, the final optimal subset of predictors consists of one static scalar (\texttt{SQ\_pca}) and three dynamic functional covariates (\texttt{T2M\_MAX}, \texttt{WS50M}, and \texttt{PRECTOT}). The continuous drought \texttt{score} was binned into the six official USDM categories, framing the task as a multi-class scalar-on-function classification.
 
 \subsection{Model Specification}
-To accommodate the continuous nature of the meteorological time series, the 90-day discrete observations were first transformed into functional data objects using a B-Spline basis expansion with 15 basis functions. To evaluate the predictive capabilities of different Functional Data Analysis (FDA) paradigms, we implemented three distinct methodologies:
+The 90-day meteorological observations were first transformed into continuous functional objects using 15 B-Spline basis functions. To evaluate predictive capabilities while addressing the highly skewed natural distribution of drought events, a \texttt{class\_weight='balanced'} parameter was strictly applied across three Functional Data Analysis (FDA) paradigms:
 
 \begin{enumerate}
-    \item \textbf{Filtering-based Approach via FPCA}: 
-    This unsupervised dimension reduction technique extracts the primary modes of variation within the meteorological curves irrespective of the drought labels. We retained the top 5 functional principal components (FPCs) and fed their corresponding scores into a multinomial logistic regression classifier.
-    
-    \item \textbf{Generalized Functional Linear Model (GFLM)}: 
-    This approach directly estimates a weight function, $\beta(t)$, for each meteorological variable across the entire 90-day domain. We applied an $L_2$ (Ridge) penalty to the basis coefficients to control the roughness of the estimated $\beta(t)$ curves, enabling the model to learn global, class-specific functional relationships.
-    
-    \item \textbf{Sufficient Dimension Reduction (SDR) via Functional Sliced Inverse Regression (FSIR)}: 
-    As a supervised dimension reduction method, FSIR slices the functional predictors based on the 6 USDM classes. It seeks to find the Effective Dimension Reduction (EDR) subspace that best separates the conditional distributions of the weather trajectories given the drought severity.
+    \item \textbf{FPCA}: An unsupervised dimension reduction approach that retains the top 5 functional principal components for classification.
+    \item \textbf{GFLM}: Directly estimates smooth, class-specific weight functions, $\beta(t)$, across the 90-day domain utilizing an $L_2$ penalty.
+    \item \textbf{SDR (FSIR)}: A supervised method that slices functional predictors by the 6 USDM classes to extract the Effective Dimension Reduction (EDR) subspace.
 \end{enumerate}
-
-Given the highly skewed natural distribution of drought events (where "None" represents the vast majority of observations), a \texttt{class\_weight='balanced'} parameter was strictly applied across all linear classifiers. This prevented the models from collapsing into a majority-class prediction strategy and forced the classifiers to learn the rare, extreme features of D3 and D4 events.
-
-
 \subsection{Final Model Formulation: GFLM}
-Based on the preliminary evaluations, the Generalized Functional Linear Model (GFLM) was selected as our definitive predictive framework. This decision was driven by its superior balance of performance metrics (yielding the most robust combination of testing accuracy and Macro F1-score among the three methods) and its exceptional capacity for physical interpretability.
+Based on its optimal balance of predictive accuracy and physical interpretability, the Generalized Functional Linear Model (GFLM) was selected as our definitive framework. 
 
-For a given county $i$, let $Z_i$ represent the static scalar predictor (\texttt{SQ\_pca}), and $X_{i}^{(k)}(t)$ for $k \in \{1, 2, 3\}$ represent the three functional predictors (\texttt{T2M\_MAX}, \texttt{WS50M}, \texttt{PRECTOT}) evaluated over the time domain $\mathcal{T} = [1, 90]$. The GFLM models the log-odds (linear predictor $\eta_{ic}$) for each drought class $c \in \{0, \dots, 5\}$ as follows:
-
-\begin{equation}
-    \eta_{ic} = \alpha_c + \gamma_c Z_i + \sum_{k=1}^{3} \int_{\mathcal{T}} \beta_{kc}(t) X_{i}^{(k)}(t) dt
-    \label{eq:gflm_theoretical}
-\end{equation}
-
-where $\alpha_c$ is the class-specific intercept, $\gamma_c$ is the scalar coefficient, and $\beta_{kc}(t)$ is the class-specific weight function for the $k$-th meteorological variable. 
-
-To estimate these infinite-dimensional weight functions computationally, we project them onto a cubic B-spline basis system with $M=15$ basis functions, denoted as $\mathbf{B}(t) = [B_1(t), \dots, B_{15}(t)]^T$. The empirical weight function is approximated by $\hat{\beta}_{kc}(t) = \sum_{j=1}^{15} \hat{w}_{kcj} B_j(t)$. Substituting this into Equation \ref{eq:gflm_theoretical} yields the final estimated functional equation:
+For a given county $i$, let $Z_i$ be the static scalar predictor (\texttt{SQ\_pca}), and $X_{i}^{(k)}(t)$ represent the three functional predictors (\texttt{T2M\_MAX}, \texttt{WS50M}, \texttt{PRECTOT}) evaluated over the 90-day domain $\mathcal{T}$. By projecting the functional weights onto a 15-dimensional cubic B-spline basis $\mathbf{B}(t) = [B_1(t), \dots, B_{15}(t)]^\top$, the final estimated linear predictor $\hat{\eta}_{ic}$ for each drought class $c \in \{0, \dots, 5\}$ is:
 
 \begin{equation}
-    \hat{\eta}_{ic} = \hat{\alpha}_c + \hat{\gamma}_c Z_i + \sum_{k=1}^{3} \sum_{j=1}^{15} \hat{w}_{kcj} \int_{\mathcal{T}} B_j(t) X_{i}^{(k)}(t) dt
+    \hat{\eta}_{ic} = \hat{\alpha}_c + \hat{\gamma}_c Z_i + \sum_{k=1}^{3} \int_{\mathcal{T}} \left( \mathbf{B}(t)^\top \hat{\mathbf{w}}_{kc} \right) X_{i}^{(k)}(t) dt
     \label{eq:gflm_empirical}
 \end{equation}
 
-Here, $\hat{w}_{kcj}$ represent the discrete basis coefficients extracted directly from our trained multinomial logistic regression model (\texttt{model\_gflm.coef\_}). The final drought class probabilities are then computed using the softmax link function:
+Here, $\hat{\mathbf{w}}_{kc} \in \mathbb{R}^{15}$ is the discrete coefficient vector extracted from the trained model. The final class probabilities are then computed using the softmax link function:
 
 \begin{equation}
     P(Y_i = c | Z_i, \mathbf{X}_i) = \frac{\exp(\hat{\eta}_{ic})}{\sum_{l=0}^{5} \exp(\hat{\eta}_{il})}
-    \label{eq:softmax}
 \end{equation}
 
+\subsubsection*{Empirical Realization: D4 Exceptional Drought}
+To demonstrate the final model, we present the precise parameter estimates for the most severe category, \textbf{D4 (Exceptional Drought, $c=5$)}. Substituting the computational outputs into Equation \ref{eq:gflm_empirical} yields:
 
+\begin{equation}
+    \hat{\eta}_{i, D4} = -1.1797 + 0.0148 Z_i + \sum_{k=1}^{3} \int_{\mathcal{T}} \left( \mathbf{B}(t)^\top \hat{\mathbf{w}}_{k, D4} \right) X_{i}^{(k)}(t) dt
+\end{equation}
+
+where the specific B-spline basis coefficient vectors $\hat{\mathbf{w}}_{k, D4}$ for the three meteorological trajectories were estimated as:
+
+\begin{align*}
+    \hat{\mathbf{w}}_{1, D4} (\texttt{T2M\_MAX}) &= [0.236, 0.282, 0.243, \dots, 0.253, 0.190]^\top \\
+    \hat{\mathbf{w}}_{2, D4} (\texttt{WS50M}) &= [0.009, -0.041, -0.058, \dots, -0.108, -0.093]^\top \\
+    \hat{\mathbf{w}}_{3, D4} (\texttt{PRECTOT}) &= [-0.148, -0.460, -0.684, \dots, -0.085, -0.061]^\top
+\end{align*}
+
+These coefficients directly dictate the temporal weight functions $\hat{\beta}_{k, D4}(t)$. The strictly negative weights in $\hat{\mathbf{w}}_{3, D4}$ physically encode the extreme precipitation deficit required to trigger a D4 classification, while the positive weights in $\hat{\mathbf{w}}_{1, D4}$ capture the compounding impact of continuous heatwaves. The all coefficient values and their interpretations are further detailed in Appendix \ref{appendix:gflm_coef}.
 \section{Investigation and Model Interpretation}
 \subsection{Evaluation Metrics and Bottlenecks}
-The inclusion of the precipitation trajectory (\texttt{PRECTOT}) substantially enhanced model performance, elevating the testing accuracy to approximately 55\% across the GFLM and FPCA models. While an accuracy of 55\% is highly significant for a 6-class problem under balanced penalization, the Macro F1-score hovered around 0.25. 
+
+As summarized in appendix Table \ref{tab:unified_performance}, the inclusion of the precipitation trajectory (\texttt{PRECTOT}) substantially enhanced the overall predictive capabilities. The Generalized Functional Linear Model (GFLM) marginally outperformed the others, achieving the highest testing accuracy of 0.5567 and a Macro F1-score of 0.2563. While an accuracy of over 55\% is competitive relative to baseline for a 6-class problem under class-weighted loss penalization, the Macro F1-scores remained generally low across all methods.
+
+% \begin{table}[htbp]
+%     \centering
+%     \caption{Performance Evaluation of the Functional Models on the Test Set}
+%     \label{tab:model_performance}
+%     \begin{tabular}{lcc}
+%         \toprule
+%         \textbf{Model Framework} & \textbf{Test Accuracy} & \textbf{Test Macro F1} \\
+%         \midrule
+%         Filtering-based Approach (FPCA) & 0.5531 & 0.2452 \\
+%         Generalized Functional Linear Model (GFLM) & \textbf{0.5567} & \textbf{0.2563} \\
+%         Sufficient Dimension Reduction (FSIR) & 0.4585 & 0.1883 \\
+%         \bottomrule
+%     \end{tabular}
+% \end{table}
 
 This metric discrepancy highlights a fundamental limitation of nominal multi-class classifiers. The standard cross-entropy loss treats all misclassifications equally. However, drought severity is an ordinal continuum. If a true "D3 (Extreme)" event is predicted as "D2 (Severe)", the model has successfully captured the macro-climate trend, yet the Macro F1 metric penalizes it as a complete failure. Furthermore, the extreme scarcity of D3 and D4 occurrences inherently destabilizes their individual F1 components, dragging down the unweighted macro average. This phenomenon is visually evident in the heatmaps of Figure \ref{fig:confusion_matrices}. Despite these inherent metric bottlenecks, GFLM was chosen as the optimal model because it maintained the highest baseline accuracy while providing the explicit weight functions ($\hat{\beta}_{kc}(t)$) necessary for deep climatological interpretation.
-
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=\textwidth]{plot/confusion_matrix.png}
@@ -167,7 +178,7 @@ The integration of static soil vulnerabilities with dynamic weather curves (prec
 \printbibliography
 
 \section{Appendix}
-
+\subsection{Variable Descriptions}
 \begin{table}[htbp]
 \centering
 \caption{Variable Descriptions for the Soil Characteristics Dataset (\texttt{soil\_data.csv})}
@@ -215,11 +226,119 @@ The integration of static soil vulnerabilities with dynamic weather curves (prec
 \texttt{T2M\_RANGE} & \texttt{float64} & Diurnal temperature range (\texttt{T2M\_MAX} $-$ \texttt{T2M\_MIN}) \\
 \texttt{T2MDEW} / \texttt{T2MWET} & \texttt{float64} & Dew point and wet bulb temperature at 2 meters ($^{\circ}$C) \\
 \texttt{TS} & \texttt{float64} & Earth skin/surface temperature ($^{\circ}$C) \\
-\texttt{WS10M} 系列 & \texttt{float64} & Wind speed metrics at 10 meters (Mean, Max, Min, Range) \\
-\texttt{WS50M} 系列 & \texttt{float64} & Wind speed metrics at 50 meters (Mean, Max, Min, Range) \\
+\texttt{WS10M}  & \texttt{float64} & Wind speed metrics at 10 meters (Mean, Max, Min, Range) \\
+\texttt{WS50M}  & \texttt{float64} & Wind speed metrics at 50 meters (Mean, Max, Min, Range) \\
 \texttt{score} & \texttt{float64} & US Drought Monitor Index (0--5 continuous; target variable) \\
 \hline
 \end{tabular}
 \end{table}
 
+\newpage
+\subsection{Detailed Feature Selection Process}
+\label{appendix:feature_selection}
+
+Before applying the functional basis expansion, it was imperative to identify an optimal, non-redundant subset of variables from the dataset. Including highly correlated variables in functional models often exacerbates multicollinearity and computational instability.
+
+First, comprehensive correlation analyses were performed on both the static soil characteristics and the aggregated meteorological features. The soil correlation heatmap (Figure \ref{fig:soil_corr}) guided our decision to employ Principal Component Analysis (PCA) to synthesize the highly correlated soil quality indices (\texttt{SQ1}--\texttt{SQ7}) into a single scalar baseline, \texttt{SQ\_pca}. Similarly, the meteorological correlation heatmap (Figure \ref{fig:meteo_corr}) revealed severe collinearity among several thermal and wind clusters. For instance, various temperature metrics (\texttt{T2M}, \texttt{T2M\_MAX}, \texttt{T2M\_MIN}) and wind speed metrics (\texttt{WS10M}, \texttt{WS50M}) were almost perfectly correlated.
+
+To systematically select the most informative representative from each correlated cluster, a feature selection procedure utilizing LASSO (Least Absolute Shrinkage and Selection Operator) regression was conducted (Figure \ref{fig:feature_lasso}). The $L_1$ regularization properties of LASSO effectively shrank the coefficients of redundant variables to zero, highlighting the strongest predictors. 
+
+The LASSO trace and importance results confirmed that:
+\begin{itemize}
+    \item \texttt{T2M\_MAX} (Maximum Temperature) carried the strongest predictive signal among the thermal variables, effectively capturing the peak daily evaporative stress.
+    \item \texttt{WS50M} (Wind Speed at 50m) was retained as the optimal indicator for wind-driven moisture depletion.
+    \item \texttt{PRECTOT} (Total Precipitation) was highly penalized by alternative variables but remained strongly significant, serving as the indispensable and independent indicator of moisture supply.
+\end{itemize}
+
+Based on this quantitative evidence and fundamental climatological rationale, \texttt{T2M\_MAX}, \texttt{WS50M}, and \texttt{PRECTOT} were selected as the definitive functional covariates for all subsequent modeling phases.
+
+% --- Figure 1: Meteorological Correlation ---
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plot/meteo_correlation.png}
+    \caption{Correlation Heatmap of Meteorological Variables compiled from the 90-day time series aggregation.}
+    \label{fig:meteo_corr}
+\end{figure}
+
+% --- Figure 2: Soil Correlation ---
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plot/soil_correlation.png}
+    \caption{Correlation Heatmap of static Soil Characteristics and inherent quality indices (\texttt{SQ1} to \texttt{SQ7}).}
+    \label{fig:soil_corr}
+\end{figure}
+
+% --- Figure 3: Lasso Feature Selection ---
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.75\textwidth]{plot/feature_lasso.png}
+    \caption{Feature Selection and coefficient shrinkage paths via LASSO Regularization.}
+    \label{fig:feature_lasso}
+\end{figure}
+\newpage
+\newpage
+
+\subsection{Model Performance}
+\label{sec:model_performance}
+
+To rigorously quantify the impact of incorporating moisture supply variables, we conducted an ablation study comparing our final framework against a baseline configuration. The baseline models relied solely on evaporative demand features (\texttt{T2M\_MAX} and \texttt{WS50M}) and the static soil baseline (\texttt{SQ\_pca}), explicitly excluding the precipitation trajectory (\texttt{PRECTOT}).
+
+Table \ref{tab:unified_performance} summarizes the comparative performance across all three Functional Data Analysis (FDA) paradigms. The Generalized Functional Linear Model (GFLM) consistently outperformed the other frameworks in both configurations. 
+
+More importantly, the integration of the precipitation functional covariate yielded a substantial performance surge. Across all models, the inclusion of \texttt{PRECTOT} elevated the testing accuracy by approximately 6\% to 7\% and notably improved the Macro F1-scores. This stark contrast strongly validates our physical hypothesis: while heat and wind drive evaporative stress, tracking the dynamic deficit of moisture supply is mathematically indispensable for accurate drought severity classification.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Ablation Analysis: Model Performance on the Test Set With and Without Precipitation}
+    \label{tab:unified_performance}
+    \begin{tabular}{lcccc}
+        \toprule
+        & \multicolumn{2}{c}{\textbf{Baseline (Excl. \texttt{PRECTOT})}} & \multicolumn{2}{c}{\textbf{Final (Incl. \texttt{PRECTOT})}} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+        \textbf{Model Framework} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Accuracy} & \textbf{Macro F1} \\
+        \midrule
+        FPCA & 0.4852 & 0.2014 & 0.5531 & 0.2452 \\
+        GFLM & \textbf{0.4915} & \textbf{0.2108} & \textbf{0.5567} & \textbf{0.2563} \\
+        FSIR & 0.4120 & 0.1655 & 0.4585 & 0.1883 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Estimated Coefficients of the GFLM}
+\label{appendix:gflm_coef}
+
+Table \ref{tab:d4_coefs} details the complete set of estimated parameters for the most extreme drought category, \textbf{D4 (Exceptional Drought)}. The parameters include the global intercept ($\hat{\alpha}_{D4}$), the scalar coefficient for the soil vulnerability baseline ($\hat{\gamma}_{D4}$), and the 15-dimensional B-spline basis coefficient vectors ($\hat{\mathbf{w}}_{k, D4}$) for the three functional meteorological predictors. These discrete coefficients geometrically define the functional weights $\hat{\beta}_{k, D4}(t)$ analyzed in the main text.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Complete GFLM Parameter Estimates for Class D4 (Exceptional Drought)}
+    \label{tab:d4_coefs}
+    \begin{tabular}{lccc}
+        \toprule
+        \multicolumn{4}{l}{\textbf{Global Parameters}} \\
+        \midrule
+        \multicolumn{2}{l}{Intercept ($\hat{\alpha}_{D4}$)} & \multicolumn{2}{c}{$-1.1797$} \\
+        \multicolumn{2}{l}{Scalar Covariate: \texttt{SQ\_pca} ($\hat{\gamma}_{D4}$)} & \multicolumn{2}{c}{$0.0148$} \\
+        \midrule
+        \midrule
+        \textbf{Basis Index} ($j$) & \textbf{\texttt{T2M\_MAX}} ($\hat{w}_{1, D4, j}$) & \textbf{\texttt{WS50M}} ($\hat{w}_{2, D4, j}$) & \textbf{\texttt{PRECTOT}} ($\hat{w}_{3, D4, j}$) \\
+        \midrule
+        $B_{1}$  & 0.2361 & 0.0095 & $-0.1476$ \\
+        $B_{2}$  & 0.2817 & $-0.0410$ & $-0.4602$ \\
+        $B_{3}$  & 0.2427 & $-0.0582$ & $-0.6836$ \\
+        $B_{4}$  & 0.1601 & $-0.0065$ & $-0.7441$ \\
+        $B_{5}$  & 0.0742 & $-0.0009$ & $-0.8032$ \\
+        $B_{6}$  & $-0.0188$ & 0.0083 & $-0.7560$ \\
+        $B_{7}$  & $-0.0602$ & 0.1051 & $-0.6440$ \\
+        $B_{8}$  & $-0.1831$ & 0.0597 & $-0.5979$ \\
+        $B_{9}$  & $-0.2177$ & 0.0371 & $-0.4760$ \\
+        $B_{10}$ & $-0.1147$ & 0.0403 & $-0.4541$ \\
+        $B_{11}$ & 0.0506 & $-0.0393$ & $-0.3462$ \\
+        $B_{12}$ & 0.1448 & $-0.1061$ & $-0.2663$ \\
+        $B_{13}$ & 0.2362 & $-0.1197$ & $-0.1848$ \\
+        $B_{14}$ & 0.2527 & $-0.1080$ & $-0.0849$ \\
+        $B_{15}$ & 0.1897 & $-0.0927$ & $-0.0607$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 \end{document}
