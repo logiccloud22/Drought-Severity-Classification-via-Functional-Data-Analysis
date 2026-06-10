@@ -16,17 +16,14 @@ def process_fda_data_chunked(timeseries_path, soil_df, output_filename, chunk_si
     
     results = []
     
-    # 如果檔案已經存在，先刪除乾淨，避免重複疊加
     if os.path.exists(output_filename):
         os.remove(output_filename)
     
-    # 顯示進度條
     for i, (idx, row) in tqdm(enumerate(target_rows.iterrows()), total=len(target_rows)):
         curr_fips, curr_date = row['fips'], row['date']
         history = grouped.get_group(curr_fips)
         past_90 = history[history['date'] <= curr_date].tail(90)
         
-        # 確保歷史資料滿 90 天
         if len(past_90) < 90: continue
             
         t2m_90 = past_90['T2M_MAX'].tolist()
@@ -41,21 +38,15 @@ def process_fda_data_chunked(timeseries_path, soil_df, output_filename, chunk_si
             record[f'PRECTOT_{j+1}'] = prectot_90[j]
             
         results.append(record)
-        
-        # ==========================================
-        # 記憶體救星：滿 50,000 筆就寫入 CSV 並清空 RAM
-        # ==========================================
+
         if len(results) >= chunk_size:
             df_chunk = pd.DataFrame(results)
             final_chunk = pd.merge(df_chunk, soil_df[['fips', 'SQ_pca']], on='fips', how='left')
             
-            # 附加模式 (mode='a') 寫入 CSV。如果是第一批，寫入標題 (header)
             final_chunk.to_csv(output_filename, mode='a', header=not os.path.exists(output_filename), index=False)
             
-            # 清空 list，釋放記憶體！
             results = [] 
 
-    # 迴圈結束後，把剩下的尾數也寫入 CSV
     if len(results) > 0:
         df_chunk = pd.DataFrame(results)
         final_chunk = pd.merge(df_chunk, soil_df[['fips', 'SQ_pca']], on='fips', how='left')
@@ -71,7 +62,6 @@ if __name__ == "__main__":
 
     base_path = "soil_data/"
     
-    # 執行分批處理版本
     process_fda_data_chunked(base_path + "train_timeseries/train_timeseries.csv", soil, "fda_train.csv")
     process_fda_data_chunked(base_path + "validation_timeseries/validation_timeseries.csv", soil, "fda_val.csv")
     process_fda_data_chunked(base_path + "test_timeseries/test_timeseries.csv", soil, "fda_test.csv")
